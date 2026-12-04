@@ -1,0 +1,71 @@
+openapi: 3.1.0
+info:
+  title: Petstore
+  version: 1.2.0
+  description: A sample API.
+servers:
+  - url: https://petstore.example.com/v1
+tags:
+  - name: pets
+    description: Everything about pets
+paths:
+  /pets:
+    get:
+      tags: [pets]
+      summary: List all pets
+      operationId: listPets
+      parameters:
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: A page of pets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "./schemas/pet.yaml"
+    post:
+      tags: [pets]
+      summary: Create a pet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "./schemas/pet.yaml"
+      responses:
+        "201":
+          description: Created
+  /pets/{petId}:
+    parameters:
+      - name: petId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: Info for a pet
+      deprecated: true
+      responses:
+        "200":
+          $ref: "#/components/responses/Pet"
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: "https://example.com/error.json"
+components:
+  parameters:
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, format: int32 }
+      description: How many | at most
+  responses:
+    Pet:
+      description: One pet
+      content:
+        application/json:
+          schema:
+            $ref: "schemas/pet.yaml"

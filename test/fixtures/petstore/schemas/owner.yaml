@@ -1,0 +1,7 @@
+definitions:
+  Owner:
+    type: object
+    properties:
+      "a/b~c": { type: string }
+      missing:
+        $ref: "./nowhere.yaml"

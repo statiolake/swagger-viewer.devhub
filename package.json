@@ -1,0 +1,28 @@
+{
+  "name": "swagger-viewer-devhub",
+  "private": true,
+  "description": "Swagger Viewer for DevHub: the Workspace's OpenAPI 2 and 3 documents as a page, shown only where there is one",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@devhub/api": "github:statiolake/devhub#dc6b59c7477de56caae647012e2128d2ada498ea&path:/packages/extension-api",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
