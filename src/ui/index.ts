@@ -20,6 +20,8 @@ interface Shown {
   readonly page: Page;
   readonly workspace: WorkspaceInfo;
   state: PageState;
+  /** The Editor's file last looked at for this page. */
+  lastActive: string | undefined;
 }
 
 const part: PartModule = {
@@ -50,11 +52,17 @@ const part: PartModule = {
       draw(one);
     };
 
-    const fromActive = (active: ActiveEditor | undefined, explicit: boolean): void => {
+    /**
+     * The Editor's current window changed. It is said on every cursor move
+     * and mode change too, so only a new file is followed: a save of the
+     * shown one comes from the machine part's watch (`changed`).
+     */
+    const fromActive = (active: ActiveEditor | undefined): void => {
       if (active === undefined) return;
       const one = shown.get(active.workspace.id);
-      if (one === undefined || !CANDIDATE.test(active.file)) return;
-      void follow(one, active.file, explicit);
+      if (one === undefined || !CANDIDATE.test(active.file) || one.lastActive === active.file) return;
+      one.lastActive = active.file;
+      void follow(one, active.file, false);
     };
 
     ctx.pages.onOpen((page, workspace) => {
@@ -62,6 +70,7 @@ const part: PartModule = {
         page,
         workspace,
         state: { loaded: undefined, selected: OVERVIEW, folder: workspace.folder },
+        lastActive: undefined,
       };
       shown.set(workspace.id, one);
       draw(one);
@@ -69,10 +78,10 @@ const part: PartModule = {
       page.onDidClose(() => {
         if (shown.get(workspace.id) === one) shown.delete(workspace.id);
       });
-      void ctx.ui.active().then((active) => fromActive(active, false));
+      void ctx.ui.active().then(fromActive);
     });
 
-    ctx.ui.onDidChangeActive((active) => fromActive(active, false));
+    ctx.ui.onDidChangeActive(fromActive);
 
     ctx.handle(UI.changed, async (workspace, file) => {
       const one = typeof workspace === "string" ? shown.get(workspace) : undefined;

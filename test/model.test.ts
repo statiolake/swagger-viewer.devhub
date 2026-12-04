@@ -64,3 +64,19 @@ describe("the model", () => {
     expect(typeOf({ type: "string", enum: ["a", "b"] })).toBe("string: a | b");
   });
 });
+
+describe("the head test", () => {
+  it("dismisses a file without parsing it, and takes YAML and JSON documents", async () => {
+    const { looksLikeSpec } = await import("../src/openapi/sniff.js");
+    expect(looksLikeSpec('{\n  "name": "x",\n  "lockfileVersion": 3\n}')).toBe(false);
+    expect(looksLikeSpec("swagger: '2.0'\n")).toBe(true);
+    expect(looksLikeSpec('{"info":{},"openapi":"3.0.0"}')).toBe(true);
+    let reads = 0;
+    const loaded = await load("/package-lock.json", () => {
+      reads += 1;
+      return Promise.resolve('{"name":"x","packages":{"a":{"$ref":"./b.json"}}}');
+    });
+    expect(loaded.loaded.kind).toBe("not-spec");
+    expect(reads).toBe(1);
+  });
+});

@@ -61,7 +61,8 @@ reads YAML 1.2, and so JSON too, and gives source positions for `gd`.
 
 ## Needs
 
-A DevHub with file kinds and `when` (`EXTENSION_HOST_PROTOCOL` 4). An older
+A DevHub with file kinds and `when` (`files`, `page.when`; DevHub's
+`docs/editor-extensions.md`, "As built (file kinds and `when`)"). An older
 DevHub refuses the manifest's `files` key.
 
 ## Building
