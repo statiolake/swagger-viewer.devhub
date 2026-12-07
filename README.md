@@ -1,69 +1,64 @@
 # Swagger Viewer for DevHub
 
-The Workspace's OpenAPI 3.x and Swagger 2.0 documents as a page in DevHub's
-right area. The page shows only in a Workspace that has one: the manifest's
-`files.openapi` kind (a `.yaml`, `.yml` or `.json` file with a top-level
-`openapi` or `swagger` key) and `page.when`. DevHub's machine host keeps that
-fact live, so the tab comes when the first document is created and goes when
-the last one is deleted.
+The Editor's OpenAPI 3.x or Swagger 2.0 document, drawn by
+[Swagger UI](https://github.com/swagger-api/swagger-ui) in a split of
+DevHub's Editor, live as you type: as the Editor's Markdown preview draws a
+Markdown buffer beside it.
 
-## What it does
+## Using it
 
-- **Follows the Editor.** When the current file is an OpenAPI or Swagger
-  document, the page shows it. Any other file leaves the last document on
-  screen. The palette's *Swagger: Preview Current File* shows the current
-  file and says so if it is not a document.
-- **Reloads live.** The `machine` part watches the document and every file
-  its `$ref`s reach. A save of any of them reloads the page and keeps the
-  focused row. That includes a schema in another file, and a `git checkout`.
-- **Reads `$ref` across files.** A ref is resolved relative to the file
-  that has it, through a JSON pointer, and a cycle is marked as circular. A
-  remote (`http`) ref is never fetched. A file outside the Workspace is not
-  read, because the part's seat belt is `${root}`. Both are shown as
-  unresolved, with why.
-- **Draws with DevHub's own components:**
-  - operations as a list, a section per tag;
-  - the detail as Markdown, with tables for parameters and responses;
-  - the schemas as YAML in a read-only `codeView`.
+Open the document in the Editor and run **Swagger: Preview** (the command
+palette, or `:Swagger preview`). The preview opens as a split of the
+Editor, the extension's page (`placement: "editor"`): a window like any
+other, moved to with `CTRL-W`, closed with `:q`. `:Swagger` alone opens it
+too, on the current buffer when that is a document.
 
-  So the theme, the person's fonts (the UI font, and their editor font for
-  the schemas), the keys and the focus rings are DevHub's. There is no web
-  renderer and no colour of its own.
+- **The current buffer.** Preview takes the file the Editor is on. A file
+  with no top-level `openapi` or `swagger` key in its head is said
+  (`… is not an OpenAPI or Swagger document`) and nothing opens.
+- **Live.** The buffer's text, saved or not, is drawn again 150 ms after it
+  stops changing (`editor.onDidChange`), and so is a change to any file its
+  `$ref`s reach. Swagger UI keeps what you expanded.
+- **Follows the Editor.** While the preview is open, switching to another
+  OpenAPI or Swagger document shows that one; any other file leaves the last
+  document on screen.
+- **`$ref` across files.** A ref into another file (`./schemas/pet.yaml`,
+  `common.yaml#/components/schemas/Error`) is read through the Editor (its
+  buffer, else the file) and brought into the document Swagger UI is given;
+  a ref within the document is left for Swagger UI, which names its schema.
+  A remote (`http`) ref is never fetched, and a ref that cannot be followed
+  (a missing file, nothing at the pointer, a cycle across files) is said in
+  the preview's problems and in the schema's description.
+- **Nothing to try.** The preview has no network (DevHub's frames reach only
+  their own files), so Try it out and the server picker are off.
 
-## Keys
+Nothing scans the Workspace: the preview reads the document it shows and
+the files its refs name, nothing else.
 
-| Key | Does |
-| --- | --- |
-| `j` `k` `gg` `G` `/` | move and filter the operations, as in every DevHub list |
-| `<CR>` / `o` | show the operation's detail |
-| `gd` | open the Editor at the operation's line |
-| `<Tab>` | move between the list, the detail and the schemas |
-| in the schemas | DevHub's read-only Vim keys (`/`, `y`, `v`, …) |
+## How it is made
 
-## Why no Swagger UI or Redoc
-
-A web renderer would need a sandboxed frame. DevHub passes a frame its theme
-colours only, frozen when the frame loads, and no fonts. The frame's keys
-would be the library's own. Every candidate also brings its own look:
-
-- **swagger-ui** (Apache-2.0, about 1.4 MB): method-coloured side bars,
-  `cursor: pointer`, and hardcoded font stacks.
-- **Redoc** (MIT, about 1 MB): its search uses a Web Worker, which the frame
-  refuses.
-- **Scalar** (MIT, about 3 MB) and **Stoplight Elements** (Apache-2.0, about
-  2 MB): their own design systems, and they need the network.
-- **RapiDoc** (MIT, about 800 KB): coloured method bars, and fonts only by
-  name.
-
-The page components meet DevHub's rules for free. The one library is the
-parser, [`yaml`](https://github.com/eemeli/yaml) (ISC, no dependencies). It
-reads YAML 1.2, and so JSON too, and gives source positions for `gd`.
+- **An Editor extension** (`"editor": true` in `manifest.json`) with one
+  part, `ui` (`src/ui/index.ts`), a Worker with no Node: the command, the
+  page, following the Editor and the buffer (`ui.read`, `editor.read`,
+  `workspaces`). The document is parsed with
+  [`yaml`](https://github.com/eemeli/yaml) (YAML 1.2, so JSON too) and its
+  refs into other files brought in (`src/openapi/`).
+- **Its own frame.** The page is one `frame` node; `page/` is the frame:
+  `index.html`, `app.js` (Swagger UI fed what the part posts) and Swagger
+  UI itself, `swagger-ui-dist` at the version `package.json` pins, copied
+  into `page/swagger-ui/` by the build (Apache-2.0; its `LICENSE` and
+  `NOTICE` go with it). DevHub draws nothing of it: it is the extension's
+  own area (DevHub's decisions 26 and 27). Its look is Swagger UI's own, on
+  a light ground, in a light or a dark DevHub alike.
+- **When it starts**: DevHub's extension API 3 (`apiVersion: 3`). The
+  manifest lists no `activation`; DevHub starts the extension the first time
+  its command runs or its page opens, and not before.
 
 ## Needs
 
-A DevHub with file kinds and `when` (`files`, `page.when`; DevHub's
-`docs/editor-extensions.md`, "As built (file kinds and `when`)"). An older
-DevHub refuses the manifest's `files` key.
+A DevHub with extension API 3 (DevHub `7270b509` or later). Another API
+refuses this release at install. An Editor page takes no `page` choice in
+`settings.toml` (DevHub says so for one there).
 
 ## Building
 
@@ -71,17 +66,19 @@ DevHub refuses the manifest's `files` key.
 pnpm install          # @devhub/api is a git dependency on DevHub's repository
 pnpm run check        # tsc
 pnpm test             # vitest
-scripts/devhub-extension.sh   # devhub-extension.tgz: the manifest and dist/
+pnpm run build        # dist/ui.js and page/swagger-ui/
+scripts/devhub-extension.sh   # devhub-extension.tgz: the manifest, dist/ and page/
 ```
 
-A release is a `v*` tag equal to the manifest's version.
-`.github/workflows/release.yml` publishes it as an immutable release, which
-DevHub requires (decision 19). Turn immutable releases on in the
-repository's settings first.
+CI builds and packs it with esbuild, `yaml` and `swagger-ui-dist` alone
+(`scripts/devhub-bundle.sh`; no `@devhub/api`, no token). A release is a
+`v*` tag equal to the manifest's version. `.github/workflows/release.yml`
+publishes it as an immutable release, which DevHub requires (decision 19).
+Turn immutable releases on in the repository's settings first.
 
 ## Install
 
 ```toml
 [extensions."statiolake/swagger-viewer.devhub"]
-version = "v0.1.0"
+version = "v0.2.0"
 ```

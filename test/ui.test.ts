@@ -2,11 +2,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ActiveEditor, ExtensionContext, Json, PageNode } from "@devhub/api";
-import { load } from "../src/machine/index.js";
-import { activate } from "../src/ui/index.js";
+import { activate, SETTLE_MS, type ToFrame } from "../src/ui/index.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
 const SPEC = join(FIXTURES, "petstore/openapi.yaml");
+const PET = join(FIXTURES, "petstore/schemas/pet.yaml");
+const OLD = join(FIXTURES, "swagger2.json");
 const WORKSPACE = { id: "w1", label: "w1", folder: FIXTURES, machine: { kind: "local" as const } };
 
 function active(file: string, line = 1): ActiveEditor {
@@ -20,88 +21,193 @@ function active(file: string, line = 1): ActiveEditor {
   };
 }
 
-/** The ui part over a fake context: the machine part is `load` on the fixtures. */
+type Change = { file: string; version: number; changes: [] };
+
+/**
+ * The ui part over a fake context: the Editor's buffers are `buffers` over
+ * the fixtures' files, `pages.show` opens the page as DevHub would.
+ */
 function setup() {
-  const loads: string[] = [];
+  const buffers = new Map<string, string>();
+  const reads: string[] = [];
+  const notices: string[] = [];
+  const told: ToFrame[] = [];
   const rendered: PageNode[][] = [];
-  const handlers = new Map<string, (...args: Json[]) => unknown>();
+  const shown: string[] = [];
+  const commands = new Map<string, () => Promise<void>>();
+  let current: ActiveEditor | undefined;
   let onActive: (a: ActiveEditor | undefined) => void = () => undefined;
-  let onAction: (name: string, item: object) => void = () => undefined;
   let onOpen: (page: object, workspace: typeof WORKSPACE) => void = () => undefined;
-  const ctx = {
-    part: () => ({
-      call: async (_method: string, file: string) => {
-        loads.push(file);
-        return (await load(file, (p) => readFile(p, "utf8"))).loaded;
+  let onChange: (change: Change) => void = () => undefined;
+  let onFrame: (message: Json) => void = () => undefined;
+  let onClose: () => void = () => undefined;
+  const page = {
+    render: (tree: PageNode[]) => rendered.push(tree),
+    frame: () => ({
+      post: (message: Json) => told.push(message as unknown as ToFrame),
+      onMessage: (fn: typeof onFrame) => {
+        onFrame = fn;
+        return { dispose() {} };
       },
     }),
-    handle: (method: string, fn: (...args: Json[]) => unknown) => handlers.set(method, fn),
-    pages: { onOpen: (fn: typeof onOpen) => (onOpen = fn) },
-    ui: {
-      active: () => Promise.resolve(undefined),
-      onDidChangeActive: (fn: typeof onActive) => (onActive = fn),
-      notify: () => undefined,
+    onDidClose: (fn: () => void) => {
+      onClose = fn;
+      return { dispose() {} };
     },
-    commands: { register: () => ({ dispose() {} }) },
+    reveal: () => undefined,
+  };
+  const ctx = {
+    workspaces: {
+      get: async () => ({
+        editor: {
+          read: async (file: string) => {
+            reads.push(file);
+            return { text: buffers.get(file) ?? (await readFile(file, "utf8")), version: 1 };
+          },
+          onDidChange: (fn: typeof onChange) => {
+            onChange = fn;
+            return { dispose: () => (onChange = () => undefined) };
+          },
+        },
+      }),
+    },
+    pages: {
+      onOpen: (fn: typeof onOpen) => (onOpen = fn),
+      show: async (workspace: string) => {
+        shown.push(workspace);
+        onOpen(page, WORKSPACE);
+      },
+    },
+    ui: {
+      active: () => Promise.resolve(current),
+      onDidChangeActive: (fn: typeof onActive) => (onActive = fn),
+      notify: (_kind: string, text: string) => notices.push(text),
+    },
+    commands: {
+      register: (id: string, run: () => Promise<void>) => {
+        commands.set(id, run);
+        return { dispose() {} };
+      },
+    },
+    log: { info: () => undefined, error: () => undefined },
   } as unknown as ExtensionContext;
   activate(ctx);
-  onOpen(
-    {
-      render: (tree: PageNode[]) => rendered.push(tree),
-      onAction: (fn: typeof onAction) => (onAction = fn),
-      onDidClose: () => ({ dispose() {} }),
-    },
-    WORKSPACE,
-  );
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
-    loads,
-    last: () => rendered.at(-1)!,
-    handlers,
-    active: async (a: ActiveEditor) => {
-      onActive(a);
+    buffers,
+    reads,
+    notices,
+    told,
+    rendered,
+    shown,
+    last: () => told.at(-1)!,
+    setActive: (file: string | undefined) => (current = file === undefined ? undefined : active(file)),
+    preview: async () => {
+      await commands.get("preview")!();
       await settle();
     },
-    action: async (name: string, item: object) => {
-      onAction(name, item);
+    openPage: async () => {
+      onOpen(page, WORKSPACE);
       await settle();
     },
+    switchTo: async (file: string, line = 1) => {
+      current = active(file, line);
+      onActive(current);
+      await settle();
+    },
+    edit: async (file: string, text: string) => {
+      buffers.set(file, text);
+      onChange({ file, version: 2, changes: [] });
+    },
+    frameReady: () => onFrame({ kind: "ready" }),
+    close: () => onClose(),
     settle,
   };
 }
 
-describe("the ui part", () => {
-  it("follows the Editor's file, not its cursor", async () => {
+const titleOf = (message: ToFrame) =>
+  message.kind === "spec" ? ((message.spec as { info?: { title?: string } }).info?.title ?? "") : message.text;
+
+describe("Swagger: Preview", () => {
+  it("opens the page on the current buffer when it is a document, drawn in the frame", async () => {
     const t = setup();
-    await t.settle();
-    expect(t.last()[0]).toMatchObject({ type: "empty", id: "none" });
-    await t.active(active(SPEC, 1));
-    await t.active(active(SPEC, 20));
-    await t.active(active(SPEC, 30));
-    expect(t.loads).toEqual([SPEC]);
-    expect(t.last()[0]).toMatchObject({ type: "toolbar" });
+    t.setActive(SPEC);
+    await t.preview();
+    expect(t.shown).toEqual(["w1"]);
+    expect(t.rendered.at(-1)).toEqual([{ type: "frame", id: "swagger", source: { page: "index.html" } }]);
+    expect(t.last()).toMatchObject({ kind: "spec", file: SPEC });
+    expect(titleOf(t.last())).toBe("Petstore");
   });
 
-  it("leaves the shown document for a file that is not one, and ignores a file not yaml or json", async () => {
+  it("says a file that is not a document, and opens nothing", async () => {
     const t = setup();
-    await t.active(active(SPEC));
-    await t.active(active(join(FIXTURES, "petstore/schemas/pet.yaml")));
-    await t.active(active(join(FIXTURES, "main.rs")));
-    expect(t.loads).toEqual([SPEC, join(FIXTURES, "petstore/schemas/pet.yaml")]);
-    expect(t.last()[0]).toMatchObject({ type: "toolbar" });
+    t.setActive(join(FIXTURES, "petstore/schemas/owner.yaml"));
+    await t.preview();
+    expect(t.shown).toEqual([]);
+    expect(t.notices[0]).toMatch(/owner\.yaml is not an OpenAPI or Swagger document/u);
+    t.setActive(undefined);
+    await t.preview();
+    expect(t.notices[1]).toMatch(/open an OpenAPI or Swagger document first/u);
   });
 
-  it("reloads the shown document when the machine part says it changed, keeping the chosen operation", async () => {
+  it("draws the buffer again as it is edited, saved or not, once the edits settle", async () => {
     const t = setup();
-    await t.active(active(SPEC));
-    await t.action("activate", { node: "operations", row: "POST /pets" });
-    expect((t.last()[2] as any).panes[0].focus).toBe("POST /pets");
-    await t.handlers.get("changed")!("w1", SPEC);
-    await t.settle();
-    expect(t.loads).toEqual([SPEC, SPEC]);
-    expect((t.last()[2] as any).panes[0].focus).toBe("POST /pets");
-    // Another file's change is not this page's.
-    await t.handlers.get("changed")!("w1", "/elsewhere.yaml");
-    expect(t.loads).toHaveLength(2);
+    t.setActive(SPEC);
+    await t.preview();
+    const before = t.told.length;
+    const text = await readFile(SPEC, "utf8");
+    await t.edit(SPEC, text.replace("title: Petstore", "title: Pet"));
+    await t.edit(SPEC, text.replace("title: Petstore", "title: Pet shop"));
+    await t.settle(SETTLE_MS + 60);
+    expect(t.told.length).toBe(before + 1);
+    expect(titleOf(t.last())).toBe("Pet shop");
+    // A file its refs reach is followed too; a file it does not read is not.
+    await t.edit(PET, (await readFile(PET, "utf8")).replace("format: int64", "format: int32"));
+    await t.settle(SETTLE_MS + 60);
+    const pet = (t.last() as any).spec.paths["/pets"].post.requestBody.content["application/json"].schema;
+    expect(pet.properties.id.format).toBe("int32");
+    const count = t.told.length;
+    await t.edit(join(FIXTURES, "elsewhere.yaml"), "x: 1");
+    await t.settle(SETTLE_MS + 60);
+    expect(t.told.length).toBe(count);
+  });
+
+  it("follows the Editor to another document, not its cursor, and leaves it for another file", async () => {
+    const t = setup();
+    t.setActive(SPEC);
+    await t.preview();
+    const reads = t.reads.length;
+    await t.switchTo(SPEC, 20);
+    expect(t.reads.length).toBe(reads);
+    await t.switchTo(join(FIXTURES, "main.rs"));
+    expect(t.last()).toMatchObject({ file: SPEC });
+    await t.switchTo(OLD);
+    expect(t.last()).toMatchObject({ kind: "spec", file: OLD });
+  });
+
+  it("tells a frame that loads again what it showed, and stops following when the page closes", async () => {
+    const t = setup();
+    t.setActive(SPEC);
+    await t.preview();
+    const count = t.told.length;
+    t.frameReady();
+    expect(t.told.length).toBe(count + 1);
+    expect(t.last()).toMatchObject({ kind: "spec", file: SPEC });
+    t.close();
+    await t.edit(SPEC, "openapi: 3.0.0\ninfo: { title: Closed, version: '1' }\npaths: {}\n");
+    await t.settle(SETTLE_MS + 60);
+    expect(t.told.length).toBe(count + 1);
+  });
+
+  it(":Swagger alone opens on the current document, or says how to start", async () => {
+    const t = setup();
+    t.setActive(join(FIXTURES, "main.rs"));
+    await t.openPage();
+    expect(t.last()).toMatchObject({ kind: "message" });
+    expect(titleOf(t.last())).toMatch(/Swagger: Preview/u);
+    const u = setup();
+    u.setActive(OLD);
+    await u.openPage();
+    expect(u.last()).toMatchObject({ kind: "spec", file: OLD });
   });
 });

@@ -1,3 +1,4 @@
 node_modules/
 dist/
+page/swagger-ui/
 devhub-extension.tgz

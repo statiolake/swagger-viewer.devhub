@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dereference, loadDocuments, pointerTokens, refFile, resolveRef } from "../src/openapi/documents.js";
+import { loadDocuments, pointerTokens, refFile, resolveRef } from "../src/openapi/documents.js";
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
 const read = (path: string) => readFile(path, "utf8");
@@ -32,14 +32,6 @@ describe("documents and $ref", () => {
     expect(pointerTokens("/a~1b/c%20d/~0")).toEqual(["a/b", "c d", "~"]);
     expect(refFile("/w/api/openapi.yaml", "../s/x.yaml#/a")).toBe("/w/s/x.yaml");
     expect(refFile("/w/api/openapi.yaml", "#/a")).toBeUndefined();
-  });
-
-  it("dereferences, leaving a cycle, a remote and a missing file marked", async () => {
-    const docs = await loadDocuments(join(FIXTURES, "petstore/openapi.yaml"), read);
-    const pet = dereference(docs, docs.root, { $ref: "./schemas/pet.yaml" }) as Record<string, any>;
-    expect(pet.properties.id).toEqual({ type: "integer", format: "int64" });
-    expect(pet.properties.parent).toEqual({ $ref: "#", "x-devhub": "circular" });
-    expect(pet.properties.owner.properties.missing["x-devhub-unresolved"]).toMatch(/nowhere\.yaml cannot be read/u);
   });
 
   it("says a file that is not YAML, with its line", async () => {

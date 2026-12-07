@@ -1,133 +1,254 @@
 /**
- * Swagger Viewer's `ui` part: a Worker with no Node, one page per Workspace
- * (a side tab, shown by DevHub only where the Workspace has an OpenAPI file:
- * the manifest's `page.when`).
+ * Swagger Viewer's `ui` part: a Worker with no Node. An Editor extension
+ * (`"editor": true`): its page is a split of the Editor (`placement:
+ * "editor"`), which draws Swagger UI in the extension's own frame
+ * (`page/`), as the Editor's Markdown preview draws beside a Markdown
+ * buffer.
  *
- * - **Follows the active file**: when the Editor's current file is an
- *   OpenAPI or Swagger document, it becomes the one shown; another file
- *   leaves the last one on screen.
- * - **Live**: the machine part watches every file the document is read from
- *   and says `changed`; the page loads again, keeping the focused row.
+ * - **Swagger: Preview** (`:Swagger preview`) previews the Editor's current
+ *   buffer: an OpenAPI 3 or Swagger 2 document opens the page
+ *   (`pages.show`); any other file is said and opens nothing. `:Swagger`
+ *   alone opens the page (DevHub's), on the current buffer when it is a
+ *   document.
+ * - **Follows the Editor**: while the page is open, a document the Editor
+ *   switches to becomes the one shown; another file leaves the last one.
+ * - **Live**: the buffer's text, saved or not, is drawn again
+ *   `SETTLE_MS` after it stops changing (`editor.onDidChange`), as is a
+ *   change to a file its `$ref`s reach. Nothing scans the Workspace.
+ *
+ * The extension starts when the command runs or the page opens (DevHub's
+ * API 3: no `activation`).
  */
-import type { ActionItem, ActiveEditor, ExtensionContext, Page, PartModule, WorkspaceInfo } from "@devhub/api";
-import { MACHINE, UI, type Loaded } from "../protocol.js";
-import { ACTIONS, OVERVIEW, operationOfRow, render, type PageState } from "./page.js";
+import type {
+  ActiveEditor,
+  Disposable,
+  ExtensionContext,
+  FrameHandle,
+  Json,
+  Page,
+  PartModule,
+} from "@devhub/api";
+import { loadDocuments } from "../openapi/documents.js";
+import { basename } from "../openapi/paths.js";
+import { looksLikeSpec } from "../openapi/sniff.js";
+import { specOf } from "../openapi/spec.js";
 
-/** A file the viewer looks at: by name only, the content decides (`not-spec`). */
+/** A file the viewer looks at when the Editor switches to it: by name only, the content decides. */
 export const CANDIDATE = /\.(?:ya?ml|json)$/iu;
 
-interface Shown {
-  readonly page: Page;
-  readonly workspace: WorkspaceInfo;
-  state: PageState;
-  /** The Editor's file last looked at for this page. */
+/** Changes this close together are drawn once, as the Markdown preview waits. */
+export const SETTLE_MS = 150;
+
+/** The page's one region: the frame Swagger UI draws in. */
+export const FRAME = "swagger";
+
+/** What the frame is told (`page/app.js`). */
+export type ToFrame =
+  | {
+      readonly kind: "spec";
+      readonly file: string;
+      readonly spec: Json;
+      readonly problems: readonly { readonly file: string; readonly message: string }[];
+    }
+  | { readonly kind: "message"; readonly file?: string; readonly text: string };
+
+/** The Worker's own timers, which the API's ES2022-only types do not name. */
+const timers = globalThis as unknown as {
+  setTimeout(fn: () => void, ms: number): number;
+  clearTimeout(id: number): void;
+};
+
+const NONE: ToFrame = {
+  kind: "message",
+  text: "Open an OpenAPI or Swagger document in the Editor and run Swagger: Preview.",
+};
+
+/** One Workspace's preview. */
+interface View {
+  readonly workspace: string;
+  /** The document shown, a machine path. */
+  file: string | undefined;
+  /** Every file it was read from, so a change to any of them draws it again. */
+  files: Set<string>;
+  page: Page | undefined;
+  frame: FrameHandle | undefined;
+  /** What the frame was last told, told again when the frame (re)loads. */
+  last: ToFrame;
+  /** The Editor's file last looked at, so a cursor move is not a switch. */
   lastActive: string | undefined;
+  timer: number | undefined;
+  /** Each load's number: an older load's answer is dropped. */
+  generation: number;
+  subscriptions: Disposable[];
 }
 
 const part: PartModule = {
   activate(ctx: ExtensionContext) {
-    const shown = new Map<string, Shown>();
-
-    const draw = (one: Shown): void => one.page.render(render(one.state));
-
-    const load = async (one: Shown, file: string): Promise<Loaded> => {
-      // The machine part's answer is JSON shaped as `Loaded` (`protocol.ts`).
-      const loaded = await ctx.part("machine", { workspace: one.workspace.id }).call(MACHINE.load, file);
-      return loaded as unknown as Loaded;
-    };
-
-    /** Show `file` on `one`'s page if it is a document; say so if `explicit` and it is not. */
-    const follow = async (one: Shown, file: string, explicit: boolean): Promise<void> => {
-      let loaded: Loaded;
-      try {
-        loaded = await load(one, file);
-      } catch (failure) {
-        loaded = { kind: "failed", file, message: failure instanceof Error ? failure.message : String(failure) };
+    const views = new Map<string, View>();
+    const viewOf = (workspace: string): View => {
+      let view = views.get(workspace);
+      if (view === undefined) {
+        view = {
+          workspace,
+          file: undefined,
+          files: new Set(),
+          page: undefined,
+          frame: undefined,
+          last: NONE,
+          lastActive: undefined,
+          timer: undefined,
+          generation: 0,
+          subscriptions: [],
+        };
+        views.set(workspace, view);
       }
-      // Another file than a document leaves the last one on screen.
-      if (loaded.kind === "not-spec" && !explicit && one.state.loaded !== undefined) return;
-      if (loaded.kind === "not-spec" && explicit)
-        ctx.ui.notify("warning", `${file} is not an OpenAPI or Swagger document (no top-level openapi or swagger key).`);
-      one.state = { ...one.state, loaded };
-      draw(one);
+      return view;
+    };
+    const editor = async (workspace: string) => (await ctx.workspaces.get(workspace)).editor;
+    const read = async (workspace: string, file: string): Promise<string> => (await (await editor(workspace)).read(file)).text;
+
+    const tell = (view: View, message: ToFrame): void => {
+      view.last = message;
+      view.frame?.post(message as unknown as Json);
     };
 
-    /**
-     * The Editor's current window changed. It is said on every cursor move
-     * and mode change too, so only a new file is followed: a save of the
-     * shown one comes from the machine part's watch (`changed`).
-     */
-    const fromActive = (active: ActiveEditor | undefined): void => {
-      if (active === undefined) return;
-      const one = shown.get(active.workspace.id);
-      if (one === undefined || !CANDIDATE.test(active.file) || one.lastActive === active.file) return;
-      one.lastActive = active.file;
-      void follow(one, active.file, false);
+    /** Reads the view's document (the buffer, saved or not) and every file its refs reach, and draws it. */
+    const load = async (view: View): Promise<void> => {
+      const file = view.file;
+      if (file === undefined || view.page === undefined) return;
+      const generation = ++view.generation;
+      let message: ToFrame;
+      try {
+        const docs = await loadDocuments(file, (path) => read(view.workspace, path));
+        view.files = new Set([...docs.files.keys(), ...docs.problems.map((problem) => problem.file)]);
+        const spec = specOf(docs);
+        message =
+          spec.kind === "spec"
+            ? { kind: "spec", file, spec: spec.spec as Json, problems: spec.problems }
+            : {
+                kind: "message",
+                file,
+                text: `${basename(file)} is not an OpenAPI or Swagger document now (no top-level openapi or swagger key).`,
+              };
+      } catch (failure) {
+        message = { kind: "message", file, text: `${file} could not be read: ${messageOf(failure)}` };
+      }
+      if (generation === view.generation) tell(view, message);
     };
 
-    ctx.pages.onOpen((page, workspace) => {
-      const one: Shown = {
-        page,
-        workspace,
-        state: { loaded: undefined, selected: OVERVIEW, folder: workspace.folder },
-        lastActive: undefined,
-      };
-      shown.set(workspace.id, one);
-      draw(one);
-      page.onAction((name, item) => void act(one, name, item));
-      page.onDidClose(() => {
-        if (shown.get(workspace.id) === one) shown.delete(workspace.id);
-      });
-      void ctx.ui.active().then(fromActive);
-    });
+    const later = (view: View): void => {
+      if (view.timer !== undefined) timers.clearTimeout(view.timer);
+      view.timer = timers.setTimeout(() => {
+        view.timer = undefined;
+        void load(view);
+      }, SETTLE_MS);
+    };
 
-    ctx.ui.onDidChangeActive(fromActive);
-
-    ctx.handle(UI.changed, async (workspace, file) => {
-      const one = typeof workspace === "string" ? shown.get(workspace) : undefined;
-      const current = one?.state.loaded;
-      if (one === undefined || current?.kind !== "model" || current.model.file !== file) return;
-      await follow(one, file, false);
-    });
+    /** Whether `file`'s text, saved or not, is an OpenAPI or Swagger document. */
+    const isSpec = async (workspace: string, file: string): Promise<boolean> => {
+      try {
+        return looksLikeSpec(await read(workspace, file));
+      } catch {
+        return false;
+      }
+    };
 
     ctx.commands.register("preview", async () => {
       const active = await ctx.ui.active();
-      const one = active === undefined ? undefined : shown.get(active.workspace.id);
-      if (active === undefined || one === undefined) {
-        ctx.ui.notify("warning", "Show the Swagger page of this Workspace first (the command show_page:statiolake/swagger-viewer.devhub).");
+      if (active === undefined) {
+        ctx.ui.notify("warning", "Swagger: Preview shows the Editor's current file: open an OpenAPI or Swagger document first.");
         return;
       }
-      await follow(one, active.file, true);
-      one.page.reveal();
+      const workspace = active.workspace.id;
+      if (!(await isSpec(workspace, active.file))) {
+        ctx.ui.notify(
+          "warning",
+          `${basename(active.file)} is not an OpenAPI or Swagger document (no top-level openapi or swagger key in its head).`,
+        );
+        return;
+      }
+      const view = viewOf(workspace);
+      view.file = active.file;
+      view.lastActive = active.file;
+      if (view.page === undefined) await ctx.pages.show(workspace);
+      else {
+        view.page.reveal();
+        await load(view);
+      }
     });
 
-    const act = async (one: Shown, name: string, item: ActionItem): Promise<void> => {
-      const loaded = one.state.loaded;
-      if (loaded?.kind !== "model") return;
-      const model = loaded.model;
-      if (name === "activate" && item.row !== undefined) {
-        one.state = { ...one.state, selected: operationOfRow(item.row) };
-        draw(one);
-        return;
-      }
-      const editor = async () => (await ctx.workspaces.get(one.workspace.id)).editor;
-      if (name === ACTIONS.openFile) {
-        await (await editor()).open(model.file, { reveal: true });
-        return;
-      }
-      if (name === ACTIONS.goto && item.row !== undefined) {
-        const op = model.operations.find((o) => o.id === operationOfRow(item.row!));
-        if (op === undefined) {
-          await (await editor()).open(model.file, { reveal: true });
-          return;
+    ctx.pages.onOpen((page, workspace) => {
+      const view = viewOf(workspace.id);
+      for (const one of view.subscriptions) one.dispose();
+      view.page = page;
+      page.render([{ type: "frame", id: FRAME, source: { page: "index.html" } }]);
+      const frame = page.frame(FRAME);
+      view.frame = frame;
+      view.subscriptions = [
+        // The frame says `ready` each time its document loads: tell it again.
+        frame.onMessage((message) => {
+          if (isRecord(message) && message.kind === "ready") frame.post(view.last as unknown as Json);
+        }),
+        page.onDidClose(() => {
+          if (view.page !== page) return;
+          for (const one of view.subscriptions) one.dispose();
+          view.subscriptions = [];
+          view.page = undefined;
+          view.frame = undefined;
+          if (view.timer !== undefined) timers.clearTimeout(view.timer);
+          view.timer = undefined;
+        }),
+      ];
+      void editor(workspace.id).then(
+        (one) => {
+          if (view.page !== page) return;
+          view.subscriptions.push(
+            one.onDidChange((change) => {
+              if (view.files.has(change.file)) later(view);
+            }),
+          );
+        },
+        (failure: unknown) => ctx.log.error(`the Editor's changes are not followed: ${messageOf(failure)}`),
+      );
+      void (async () => {
+        // `:Swagger` alone: the current buffer, when it is a document.
+        if (view.file === undefined) {
+          const active = await ctx.ui.active();
+          if (active?.workspace.id === workspace.id && (await isSpec(workspace.id, active.file))) {
+            view.file = active.file;
+            view.lastActive = active.file;
+          }
         }
-        await (await editor()).open(op.file, {
-          reveal: true,
-          ...(op.line === null ? {} : { at: { lineNumber: op.line, column: 1 } }),
-        });
-      }
+        if (view.file === undefined) tell(view, NONE);
+        else await load(view);
+      })();
+    });
+
+    /**
+     * The Editor's current window changed. It is said on every cursor move
+     * and mode change too, so only a new file is looked at; a document
+     * becomes the one shown, any other file leaves it.
+     */
+    const fromActive = async (active: ActiveEditor | undefined): Promise<void> => {
+      if (active === undefined) return;
+      const view = views.get(active.workspace.id);
+      if (view?.page === undefined || view.lastActive === active.file) return;
+      view.lastActive = active.file;
+      if (active.file === view.file || !CANDIDATE.test(active.file)) return;
+      if (!(await isSpec(view.workspace, active.file))) return;
+      view.file = active.file;
+      await load(view);
     };
+    ctx.ui.onDidChangeActive((active) => void fromActive(active));
   },
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
 
 export const { activate } = part;

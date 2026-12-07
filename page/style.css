@@ -1,0 +1,43 @@
+/* The frame's own look: Swagger UI's, on a light ground of its own, and a
+   bar above it in DevHub's palette (the frame script's --devhub-* colours). */
+html,
+body {
+  margin: 0;
+  background: #fff;
+}
+#bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 6px 12px;
+  font: 12px/1.4 system-ui, sans-serif;
+  color: #3b4151;
+  background: #f4f5f7;
+  border-bottom: 1px solid #d8dbe0;
+}
+#file {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+#problems summary {
+  color: #b3261e;
+  cursor: default;
+}
+#problems ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+#message {
+  margin: 24px;
+  font: 13px/1.5 system-ui, sans-serif;
+  color: #3b4151;
+}
+/* Nothing to try: the frame has no network (Try it out is off), and the
+   server picker would only list URLs it cannot reach. */
+.swagger-ui .scheme-container {
+  display: none;
+}

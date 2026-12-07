@@ -1,40 +1,23 @@
 {
   "name": "swagger-viewer",
   "title": "Swagger Viewer",
-  "version": "0.1.0",
-  "apiVersion": 2,
-  "activation": ["page", "command"],
-  "files": {
-    "openapi": {
-      "glob": ["**/*.yaml", "**/*.yml", "**/*.json"],
-      "keys": ["openapi", "swagger"]
-    }
-  },
+  "version": "0.2.0",
+  "apiVersion": 3,
+  "editor": true,
   "command": {
+    "ex": "Swagger",
     "part": "ui",
-    "palette": [
-      {
-        "id": "preview",
-        "title": "Swagger: Preview Current File",
-        "when": { "workspaceHas": "openapi" }
-      }
-    ]
+    "palette": [{ "id": "preview", "title": "Swagger: Preview" }]
   },
   "page": {
     "title": "Swagger",
     "icon": "symbol-interface",
-    "placement": "side",
-    "when": { "workspaceHas": "openapi" }
+    "placement": "editor"
   },
   "parts": {
     "ui": {
       "main": "dist/ui.js",
-      "capabilities": ["page", "ui.read", "ui.notify", "editor.write", "workspaces"]
-    },
-    "machine": {
-      "main": "dist/machine.js",
-      "node": { "fs": { "read": ["${root}"] } },
-      "capabilities": []
+      "capabilities": ["page", "ui.read", "ui.notify", "editor.read", "workspaces"]
     }
   }
 }

@@ -8,15 +8,14 @@
  *   6901, as JSON Reference uses it). A file is read once. A ref that cannot
  *   be followed is a problem, never a silent gap: `http(s)` refs are not
  *   fetched (the viewer has no network), and a file that cannot be read
- *   (missing, or outside the Workspace, where the part's seat belt refuses
- *   it) says why.
+ *   says why.
  *
- * Pure but for `read`, which the machine part gives (`node:fs`), so the tests
- * give an in-memory tree.
+ * Pure but for `read`, which the `ui` part gives (the Editor's buffer of the
+ * file, else the file: `editor.read`), so the tests give an in-memory tree.
  */
 
-import { dirname, join, normalize } from "node:path/posix";
-import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Document, type Node } from "yaml";
+import { dirname, join, normalize } from "./paths.js";
+import { LineCounter, parseDocument, type Document } from "yaml";
 
 export interface Problem {
   readonly file: string;
@@ -132,53 +131,6 @@ export function pointerTokens(pointer: string): string[] {
     .replace(/^\//u, "")
     .split("/")
     .map((token) => token.replace(/~1/gu, "/").replace(/~0/gu, "~"));
-}
-
-/**
- * `value` (found in `file`) with each `$ref` followed: an object that is a
- * ref becomes what it names (its own siblings kept over it, as OpenAPI 3.1
- * allows). A ref to something already being expanded (a cycle) or past
- * `depth` is left as `{ $ref, "x-devhub": "circular" | "deeper" }`; one that
- * cannot be followed as `{ $ref, "x-devhub-unresolved": why }`.
- */
-export function dereference(docs: Documents, file: string, value: unknown, depth = 12): unknown {
-  const expanding = new Set<string>();
-  const walk = (one: unknown, where: string, left: number): unknown => {
-    if (Array.isArray(one)) return one.map((item) => walk(item, where, left));
-    if (!isObject(one)) return one;
-    const ref = one.$ref;
-    if (typeof ref === "string") {
-      const { $ref: _, ...siblings } = one;
-      const target = resolveRef(docs, where, ref);
-      if (!target.ok) return { $ref: ref, "x-devhub-unresolved": target.message, ...siblings };
-      const key = `${target.file}#${target.pointer}`;
-      if (expanding.has(key)) return { $ref: ref, "x-devhub": "circular" };
-      if (left <= 0) return { $ref: ref, "x-devhub": "deeper" };
-      expanding.add(key);
-      const expanded = walk(target.value, target.file, left - 1);
-      expanding.delete(key);
-      const rest = walk(siblings, where, left) as Record<string, unknown>;
-      return isObject(expanded) ? { ...expanded, ...rest } : expanded;
-    }
-    return Object.fromEntries(Object.entries(one).map(([key, item]) => [key, walk(item, where, left)]));
-  };
-  return walk(value, file, depth);
-}
-
-/** The one-based line of the node at `path` in a parsed file, if it is there. */
-export function lineOf(parsed: Parsed, path: readonly (string | number)[]): number | undefined {
-  const node = parsed.document.getIn(path, true) as Node | undefined;
-  const range = node === undefined || node === null ? undefined : (node as { range?: [number, number, number] }).range;
-  if (range === undefined) return undefined;
-  // The node is the value; the key's line is the one the person sees.
-  const parent = path.length === 0 ? undefined : (parsed.document.getIn(path.slice(0, -1), true) as Node | undefined);
-  if (parent !== undefined && isMap(parent)) {
-    const pair = parent.items.find((item) => isScalar(item.key) && item.key.value === path[path.length - 1]);
-    const keyRange = pair !== undefined && isScalar(pair.key) ? pair.key.range : undefined;
-    if (keyRange) return parsed.lines.linePos(keyRange[0]).line;
-  }
-  if (parent !== undefined && isSeq(parent)) return parsed.lines.linePos(range[0]).line;
-  return parsed.lines.linePos(range[0]).line;
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {
