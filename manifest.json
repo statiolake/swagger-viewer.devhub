@@ -1,8 +1,8 @@
 {
   "name": "swagger-viewer",
   "title": "Swagger Viewer",
-  "version": "0.2.0",
-  "apiVersion": 3,
+  "version": "0.3.0",
+  "apiVersion": 4,
   "editor": true,
   "command": {
     "ex": "Swagger",
@@ -11,8 +11,7 @@
   },
   "page": {
     "title": "Swagger",
-    "icon": "symbol-interface",
-    "placement": "editor"
+    "icon": "symbol-interface"
   },
   "parts": {
     "ui": {

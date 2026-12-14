@@ -1,17 +1,19 @@
 # Swagger Viewer for DevHub
 
 The Editor's OpenAPI 3.x or Swagger 2.0 document, drawn by
-[Swagger UI](https://github.com/swagger-api/swagger-ui) in a split of
+[Swagger UI](https://github.com/swagger-api/swagger-ui) in a pane beside
 DevHub's Editor, live as you type: as the Editor's Markdown preview draws a
 Markdown buffer beside it.
 
 ## Using it
 
 Open the document in the Editor and run **Swagger: Preview** (the command
-palette, or `:Swagger preview`). The preview opens as a split of the
-Editor, the extension's page (`placement: "editor"`): a window like any
-other, moved to with `CTRL-W`, closed with `:q`. `:Swagger` alone opens it
-too, on the current buffer when that is a document.
+palette, or `:Swagger preview`). The preview is the extension's page, a
+pane of its own (since 0.3.0; it was a split of the Editor): it opens right
+of the focused pane, or shows the pane it already has, and is moved,
+resized, zoomed and closed as any pane (the Editor's `:q` no longer closes
+it). `:Swagger` alone and `show_page:statiolake/swagger-viewer.devhub` open
+it too, on the current buffer when that is a document.
 
 - **The current buffer.** Preview takes the file the Editor is on. A file
   with no top-level `openapi` or `swagger` key in its head is said
@@ -37,7 +39,8 @@ the files its refs name, nothing else.
 
 ## How it is made
 
-- **An Editor extension** (`"editor": true` in `manifest.json`) with one
+- **An Editor extension** (`"editor": true` in `manifest.json`, which its
+  `:Swagger` needs) with one
   part, `ui` (`src/ui/index.ts`), a Worker with no Node: the command, the
   page, following the Editor and the buffer (`ui.read`, `editor.read`,
   `workspaces`). The document is parsed with
@@ -50,15 +53,16 @@ the files its refs name, nothing else.
   `NOTICE` go with it). DevHub draws nothing of it: it is the extension's
   own area (DevHub's decisions 26 and 27). Its look is Swagger UI's own, on
   a light ground, in a light or a dark DevHub alike.
-- **When it starts**: DevHub's extension API 3 (`apiVersion: 3`). The
+- **When it starts**: DevHub's extension API 4 (`apiVersion: 4`). The
   manifest lists no `activation`; DevHub starts the extension the first time
   its command runs or its page opens, and not before.
 
 ## Needs
 
-A DevHub with extension API 3 (DevHub `7270b509` or later). Another API
-refuses this release at install. An Editor page takes no `page` choice in
-`settings.toml` (DevHub says so for one there).
+A DevHub with extension API 4 (DevHub `adef77ea` or later). Another API
+refuses this release at install, and a DevHub with API 4 refuses v0.2.0,
+the release for API 3. `settings.toml` takes no `page` line (DevHub refuses
+one).
 
 ## Building
 
@@ -80,5 +84,5 @@ Turn immutable releases on in the repository's settings first.
 
 ```toml
 [extensions."statiolake/swagger-viewer.devhub"]
-version = "v0.2.0"
+version = "v0.3.0"
 ```

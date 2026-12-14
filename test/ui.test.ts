@@ -18,6 +18,7 @@ function active(file: string, line = 1): ActiveEditor {
     version: 1,
     selections: [{ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }],
     mode: "normal",
+    settings: {},
   };
 }
 
@@ -35,6 +36,7 @@ function setup() {
   const rendered: PageNode[][] = [];
   const shown: string[] = [];
   const commands = new Map<string, () => Promise<void>>();
+  const titles = new Map<string, string | undefined>();
   let current: ActiveEditor | undefined;
   let onActive: (a: ActiveEditor | undefined) => void = () => undefined;
   let onOpen: (page: object, workspace: typeof WORKSPACE) => void = () => undefined;
@@ -84,8 +86,9 @@ function setup() {
       notify: (_kind: string, text: string) => notices.push(text),
     },
     commands: {
-      register: (id: string, run: () => Promise<void>) => {
+      register: (id: string, run: () => Promise<void>, options?: { title?: string }) => {
         commands.set(id, run);
+        titles.set(id, options?.title);
         return { dispose() {} };
       },
     },
@@ -97,6 +100,7 @@ function setup() {
     buffers,
     reads,
     notices,
+    titles,
     told,
     rendered,
     shown,
@@ -129,6 +133,12 @@ const titleOf = (message: ToFrame) =>
   message.kind === "spec" ? ((message.spec as { info?: { title?: string } }).info?.title ?? "") : message.text;
 
 describe("Swagger: Preview", () => {
+  it("says itself in one line, for the command line's completion and --help", () => {
+    const t = setup();
+    expect([...t.titles.keys()]).toEqual(["preview"]);
+    expect(t.titles.get("preview")).toMatch(/^Preview \S.*\S$/u);
+  });
+
   it("opens the page on the current buffer when it is a document, drawn in the frame", async () => {
     const t = setup();
     t.setActive(SPEC);

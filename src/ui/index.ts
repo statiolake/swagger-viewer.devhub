@@ -1,9 +1,9 @@
 /**
  * Swagger Viewer's `ui` part: a Worker with no Node. An Editor extension
- * (`"editor": true`): its page is a split of the Editor (`placement:
- * "editor"`), which draws Swagger UI in the extension's own frame
- * (`page/`), as the Editor's Markdown preview draws beside a Markdown
- * buffer.
+ * (`"editor": true`, for its `:Swagger`): its page is a pane of its own
+ * (DevHub's API 4), opened right of the focused pane, which draws Swagger
+ * UI in the extension's own frame (`page/`), as the Editor's Markdown
+ * preview draws beside a Markdown buffer.
  *
  * - **Swagger: Preview** (`:Swagger preview`) previews the Editor's current
  *   buffer: an OpenAPI 3 or Swagger 2 document opens the page
@@ -12,12 +12,13 @@
  *   document.
  * - **Follows the Editor**: while the page is open, a document the Editor
  *   switches to becomes the one shown; another file leaves the last one.
+ *   The Editor's file is `ui.active()`'s, whichever pane the page is in.
  * - **Live**: the buffer's text, saved or not, is drawn again
  *   `SETTLE_MS` after it stops changing (`editor.onDidChange`), as is a
  *   change to a file its `$ref`s reach. Nothing scans the Workspace.
  *
- * The extension starts when the command runs or the page opens (DevHub's
- * API 3: no `activation`).
+ * The extension starts when the command runs or the page opens (no
+ * `activation`).
  */
 import type {
   ActiveEditor,
@@ -153,7 +154,7 @@ const part: PartModule = {
       }
     };
 
-    ctx.commands.register("preview", async () => {
+    const preview = async (): Promise<void> => {
       const active = await ctx.ui.active();
       if (active === undefined) {
         ctx.ui.notify("warning", "Swagger: Preview shows the Editor's current file: open an OpenAPI or Swagger document first.");
@@ -175,6 +176,9 @@ const part: PartModule = {
         view.page.reveal();
         await load(view);
       }
+    };
+    ctx.commands.register("preview", preview, {
+      title: "Preview the Editor's OpenAPI or Swagger document with Swagger UI",
     });
 
     ctx.pages.onOpen((page, workspace) => {
