@@ -1,22 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="utf-8" />
     <title>Swagger</title>
     <link rel="stylesheet" href="swagger-ui/swagger-ui.css" />
+    <link rel="stylesheet" href="/.devhub/parts.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header id="bar" hidden>
-      <span id="file"></span>
-      <details id="problems" hidden>
-        <summary></summary>
-        <ul></ul>
-      </details>
+    <header id="bar" class="dh-toolbar" role="toolbar" aria-label="プレビュー" hidden>
+      <span id="file" class="dh-toolbar-text dh-selectable"></span>
+      <button id="problems-button" class="dh-button" data-kind="quiet" popovertarget="problems" hidden>
+        <span class="dh-severity dh-severity-warning" aria-hidden="true"></span>
+        <span id="problems-count"></span>
+      </button>
     </header>
-    <p id="message" hidden></p>
-    <main id="swagger"></main>
+    <div id="problems" class="dh-float" data-shape="panel" popover></div>
+    <div id="state" hidden></div>
+    <main id="swagger" hidden></main>
     <script src="swagger-ui/swagger-ui-bundle.js"></script>
-    <script src="app.js"></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

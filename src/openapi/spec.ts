@@ -29,7 +29,7 @@ export function specOf(docs: Documents): Spec {
   const expanding = new Set<string>();
   const unresolved = (ref: string, why: string, siblings: Record<string, unknown>): Record<string, unknown> => {
     problems.push({ file: docs.root, message: why });
-    return { ...siblings, description: `Unresolved $ref ${ref}: ${why}`, "x-unresolved-ref": ref };
+    return { ...siblings, description: `$ref ${ref} を展開できません。${why}`, "x-unresolved-ref": ref };
   };
   const walk = (one: unknown, where: string, left: number): unknown => {
     if (Array.isArray(one)) return one.map((item) => walk(item, where, left));
@@ -43,8 +43,8 @@ export function specOf(docs: Documents): Spec {
       const target = resolveRef(docs, where, ref);
       if (!target.ok) return unresolved(ref, target.message, siblings);
       const key = `${target.file}#${target.pointer}`;
-      if (expanding.has(key)) return unresolved(ref, `${ref}: a circular reference across files`, siblings);
-      if (left <= 0) return unresolved(ref, `${ref}: refs into other files deeper than ${String(DEPTH)}`, siblings);
+      if (expanding.has(key)) return unresolved(ref, `${ref} は、ファイルをまたいで循環しています。`, siblings);
+      if (left <= 0) return unresolved(ref, `${ref} は、ファイルをまたぐ参照が ${String(DEPTH)} 段を超えています。`, siblings);
       expanding.add(key);
       const expanded = walk(target.value, target.file, left - 1);
       expanding.delete(key);

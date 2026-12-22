@@ -7,7 +7,7 @@
   "command": {
     "ex": "Swagger",
     "part": "ui",
-    "palette": [{ "id": "preview", "title": "Swagger: Preview" }]
+    "palette": [{ "id": "preview", "title": "Swagger: プレビュー" }]
   },
   "page": {
     "title": "Swagger",

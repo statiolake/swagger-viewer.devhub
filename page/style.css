@@ -1,40 +1,36 @@
-/* The frame's own look: Swagger UI's, on a light ground of its own, and a
-   bar above it in DevHub's palette (the frame script's --devhub-* colours). */
-html,
+/* The frame's own areas; its bar, its states and the problems' popover are
+   DevHub's parts (/.devhub/parts.css), in DevHub's theme. */
 body {
-  margin: 0;
-  background: #fff;
+  display: flex;
+  flex-direction: column;
 }
 #bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  padding: 6px 12px;
-  font: 12px/1.4 system-ui, sans-serif;
-  color: #3b4151;
-  background: #f4f5f7;
-  border-bottom: 1px solid #d8dbe0;
+  flex: none;
 }
 #file {
-  font-family: ui-monospace, monospace;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-#problems summary {
-  color: #b3261e;
-  cursor: default;
+#state {
+  display: flex;
+  flex: 1;
 }
-#problems ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
+#state > * {
+  display: flex;
+  flex: 1;
 }
-#message {
-  margin: 24px;
-  font: 13px/1.5 system-ui, sans-serif;
-  color: #3b4151;
+#problems p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Swagger UI has one look, dark ink for a light ground, so it is drawn on a
+   white sheet in a dark DevHub too. */
+#swagger {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+  color-scheme: light;
 }
 /* Nothing to try: the frame has no network (Try it out is off), and the
    server picker would only list URLs it cannot reach. */

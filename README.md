@@ -7,7 +7,7 @@ Markdown buffer beside it.
 
 ## Using it
 
-Open the document in the Editor and run **Swagger: Preview** (the command
+Open the document in the Editor and run **Swagger: プレビュー** (the command
 palette, or `:Swagger preview`). The preview is the extension's page, a
 pane of its own (since 0.3.0; it was a split of the Editor): it opens right
 of the focused pane, or shows the pane it already has, and is moved,
@@ -17,10 +17,12 @@ it too, on the current buffer when that is a document.
 
 - **The current buffer.** Preview takes the file the Editor is on. A file
   with no top-level `openapi` or `swagger` key in its head is said
-  (`… is not an OpenAPI or Swagger document`) and nothing opens.
+  (`… は OpenAPI か Swagger の文書ではありません`) and nothing opens.
 - **Live.** The buffer's text, saved or not, is drawn again 150 ms after it
   stops changing (`editor.onDidChange`), and so is a change to any file its
-  `$ref`s reach. Swagger UI keeps what you expanded.
+  `$ref`s reach. Swagger UI keeps what you expanded, and while what you type
+  cannot be read as a document the last one that could stays, the bar saying
+  so among its problems.
 - **Follows the Editor.** While the preview is open, switching to another
   OpenAPI or Swagger document shows that one; any other file leaves the last
   document on screen.
@@ -51,15 +53,20 @@ the files its refs name, nothing else.
   UI itself, `swagger-ui-dist` at the version `package.json` pins, copied
   into `page/swagger-ui/` by the build (Apache-2.0; its `LICENSE` and
   `NOTICE` go with it). DevHub draws nothing of it: it is the extension's
-  own area (DevHub's decisions 26 and 27). Its look is Swagger UI's own, on
-  a light ground, in a light or a dark DevHub alike.
+  own area (DevHub's decisions 26 and 27). The bar with the file and its
+  problems, and what stands in the document's place (a wait, nothing to
+  preview, a failure, each with its way on), are DevHub's UI parts
+  (`/.devhub/parts.css`, `parts.js`), in DevHub's theme. Swagger UI has one
+  look, dark ink for a light ground, so the document is on a white sheet in a
+  dark DevHub too.
 - **When it starts**: DevHub's extension API 4 (`apiVersion: 4`). The
   manifest lists no `activation`; DevHub starts the extension the first time
   its command runs or its page opens, and not before.
 
 ## Needs
 
-A DevHub with extension API 4 (DevHub `adef77ea` or later). Another API
+A DevHub with extension API 4 (DevHub `adef77ea` or later;
+what is on `main` since v0.3.0: `726ba606` or later, for the UI parts). Another API
 refuses this release at install, and a DevHub with API 4 refuses v0.2.0,
 the release for API 3. `settings.toml` takes no `page` line (DevHub refuses
 one).

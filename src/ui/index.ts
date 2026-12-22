@@ -51,7 +51,15 @@ export type ToFrame =
       readonly spec: Json;
       readonly problems: readonly { readonly file: string; readonly message: string }[];
     }
-  | { readonly kind: "message"; readonly file?: string; readonly text: string };
+  /** What stands in the document's place; `answer` is its way on, the message its button posts. */
+  | { readonly kind: "waiting"; readonly file?: string; readonly message: string }
+  | {
+      readonly kind: "empty" | "failure";
+      readonly file?: string;
+      readonly title: string;
+      readonly message: string;
+      readonly answer?: { readonly label: string; readonly post: "preview" | "retry" };
+    };
 
 /** The Worker's own timers, which the API's ES2022-only types do not name. */
 const timers = globalThis as unknown as {
@@ -60,9 +68,19 @@ const timers = globalThis as unknown as {
 };
 
 const NONE: ToFrame = {
-  kind: "message",
-  text: "Open an OpenAPI or Swagger document in the Editor and run Swagger: Preview.",
+  kind: "empty",
+  title: "プレビューするファイルがありません",
+  message: "エディタで OpenAPI か Swagger のファイルを開いてください。",
+  answer: { label: "開いているファイルをプレビュー", post: "preview" },
 };
+
+const waiting = (file: string): ToFrame => ({
+  kind: "waiting",
+  file,
+  message: `${basename(file)} を読み込み中…`,
+});
+
+const NOT_A_SPEC = "先頭に openapi か swagger のキーがありません。";
 
 /** One Workspace's preview. */
 interface View {
@@ -113,26 +131,57 @@ const part: PartModule = {
       view.frame?.post(message as unknown as Json);
     };
 
+    /**
+     * What to say of a document that cannot be drawn now. One that was
+     * drawn (it is being edited) stays, the reason among its problems, so
+     * a half-typed line never takes the page away.
+     */
+    const unread = (view: View, file: string, failure: Extract<ToFrame, { kind: "empty" | "failure" }>): ToFrame =>
+      view.last.kind === "spec" && view.last.file === file
+        ? {
+            ...view.last,
+            problems: [{ file, message: `最後に読めた内容を表示しています。${failure.message}` }],
+          }
+        : failure;
+
     /** Reads the view's document (the buffer, saved or not) and every file its refs reach, and draws it. */
     const load = async (view: View): Promise<void> => {
       const file = view.file;
       if (file === undefined || view.page === undefined) return;
       const generation = ++view.generation;
+      // Another document's place waits; the same one, edited, stands until it is read.
+      if (view.last.file !== file || view.last.kind === "failure") tell(view, waiting(file));
       let message: ToFrame;
       try {
         const docs = await loadDocuments(file, (path) => read(view.workspace, path));
         view.files = new Set([...docs.files.keys(), ...docs.problems.map((problem) => problem.file)]);
+        for (const problem of docs.problems)
+          if (problem.why !== undefined) ctx.log.info(`${problem.file}: ${problem.why}`);
         const spec = specOf(docs);
         message =
           spec.kind === "spec"
-            ? { kind: "spec", file, spec: spec.spec as Json, problems: spec.problems }
-            : {
-                kind: "message",
+            ? {
+                kind: "spec",
                 file,
-                text: `${basename(file)} is not an OpenAPI or Swagger document now (no top-level openapi or swagger key).`,
-              };
+                spec: spec.spec as Json,
+                problems: spec.problems.map(({ file, message }) => ({ file, message })),
+              }
+            : unread(view, file, {
+                kind: "failure",
+                file,
+                title: `${basename(file)} をプレビューできません`,
+                message: docs.problems[0]?.message ?? `OpenAPI か Swagger の文書ではありません。${NOT_A_SPEC}`,
+                answer: { label: "再試行", post: "retry" },
+              });
       } catch (failure) {
-        message = { kind: "message", file, text: `${file} could not be read: ${messageOf(failure)}` };
+        ctx.log.error(`${file} could not be drawn: ${messageOf(failure)}`);
+        message = unread(view, file, {
+          kind: "failure",
+          file,
+          title: `${basename(file)} をプレビューできません`,
+          message: "文書を読み取れませんでした。書きかけの部分がないか確かめてください。",
+          answer: { label: "再試行", post: "retry" },
+        });
       }
       if (generation === view.generation) tell(view, message);
     };
@@ -157,14 +206,14 @@ const part: PartModule = {
     const preview = async (): Promise<void> => {
       const active = await ctx.ui.active();
       if (active === undefined) {
-        ctx.ui.notify("warning", "Swagger: Preview shows the Editor's current file: open an OpenAPI or Swagger document first.");
+        ctx.ui.notify("warning", "プレビューするファイルがありません。エディタで OpenAPI か Swagger のファイルを開いてください。");
         return;
       }
       const workspace = active.workspace.id;
       if (!(await isSpec(workspace, active.file))) {
         ctx.ui.notify(
           "warning",
-          `${basename(active.file)} is not an OpenAPI or Swagger document (no top-level openapi or swagger key in its head).`,
+          `${basename(active.file)} は OpenAPI か Swagger の文書ではありません。${NOT_A_SPEC}`,
         );
         return;
       }
@@ -178,7 +227,7 @@ const part: PartModule = {
       }
     };
     ctx.commands.register("preview", preview, {
-      title: "Preview the Editor's OpenAPI or Swagger document with Swagger UI",
+      title: "エディタの OpenAPI か Swagger の文書を Swagger UI でプレビューする",
     });
 
     ctx.pages.onOpen((page, workspace) => {
@@ -191,7 +240,10 @@ const part: PartModule = {
       view.subscriptions = [
         // The frame says `ready` each time its document loads: tell it again.
         frame.onMessage((message) => {
-          if (isRecord(message) && message.kind === "ready") frame.post(view.last as unknown as Json);
+          if (!isRecord(message)) return;
+          if (message.kind === "ready") frame.post(view.last as unknown as Json);
+          else if (message.kind === "preview") void preview();
+          else if (message.kind === "retry") void load(view);
         }),
         page.onDidClose(() => {
           if (view.page !== page) return;
@@ -217,6 +269,7 @@ const part: PartModule = {
       void (async () => {
         // `:Swagger` alone: the current buffer, when it is a document.
         if (view.file === undefined) {
+          tell(view, { kind: "waiting", message: "エディタのファイルを確認中…" });
           const active = await ctx.ui.active();
           if (active?.workspace.id === workspace.id && (await isSpec(workspace.id, active.file))) {
             view.file = active.file;

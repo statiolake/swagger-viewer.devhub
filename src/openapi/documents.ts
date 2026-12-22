@@ -19,7 +19,10 @@ import { LineCounter, parseDocument, type Document } from "yaml";
 
 export interface Problem {
   readonly file: string;
+  /** For the person. */
   readonly message: string;
+  /** The program's own words, for the log. */
+  readonly why?: string;
 }
 
 export interface Parsed {
@@ -50,13 +53,13 @@ export async function loadDocuments(root: string, read: Read): Promise<Documents
     try {
       text = await read(file);
     } catch (failure) {
-      problems.push({ file, message: `cannot be read: ${messageOf(failure)}` });
+      problems.push({ file, message: "読み込めませんでした。ファイルがあるか確かめてください。", why: messageOf(failure) });
       continue;
     }
     const lines = new LineCounter();
     const document = parseDocument(text, { lineCounter: lines, uniqueKeys: false });
     for (const error of document.errors) {
-      problems.push({ file, message: `line ${String(lines.linePos(error.pos[0]).line)}: ${error.message.split("\n")[0]}` });
+      problems.push({ file, message: `${String(lines.linePos(error.pos[0]).line)} 行目を YAML として読めません。（${error.message.split("\n")[0]!.replace(/ at line \d+, column \d+:?$/u, "")}）` });
     }
     const value: unknown = document.toJS({ maxAliasCount: -1 });
     files.set(file, { value, document, lines });
@@ -108,18 +111,18 @@ export function resolveRef(docs: Documents, from: string, ref: string): Resolved
   const hash = ref.indexOf("#");
   const path = hash < 0 ? ref : ref.slice(0, hash);
   const pointer = hash < 0 ? "" : ref.slice(hash + 1);
-  if (isRemote(path)) return { ok: false, message: `${ref}: a remote reference is not fetched` };
+  if (isRemote(path)) return { ok: false, message: `${ref} は読み込みません。ネットワーク上のファイルへの参照です。` };
   const file = path === "" ? from : refFile(from, path)!;
   const parsed = docs.files.get(file);
   if (parsed === undefined) {
     const said = docs.problems.find((problem) => problem.file === file);
-    return { ok: false, message: `${ref}: ${file} ${said?.message ?? "was not read"}` };
+    return { ok: false, message: `${ref} の参照先 ${file}: ${said?.message ?? "読み込めませんでした。"}` };
   }
   let value = parsed.value;
   for (const token of pointerTokens(pointer)) {
     if (Array.isArray(value) && /^\d+$/u.test(token)) value = value[Number(token)];
     else if (isObject(value) && Object.hasOwn(value, token)) value = value[token];
-    else return { ok: false, message: `${ref}: nothing at ${pointer} in ${file}` };
+    else return { ok: false, message: `${ref} の参照先がありません。${file} に ${pointer} が見つかりません。` };
   }
   return { ok: true, file, pointer, value };
 }

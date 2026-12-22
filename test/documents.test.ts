@@ -17,7 +17,8 @@ describe("documents and $ref", () => {
     ]);
     expect(docs.problems).toHaveLength(1);
     expect(docs.problems[0]!.file).toBe(join(FIXTURES, "petstore/schemas/nowhere.yaml"));
-    expect(docs.problems[0]!.message).toMatch(/^cannot be read: .*ENOENT/u);
+    expect(docs.problems[0]!.message).toMatch(/^読み込めませんでした/u);
+    expect(docs.problems[0]!.why).toMatch(/ENOENT/u);
   });
 
   it("resolves relative files and RFC 6901 pointers", async () => {
@@ -27,7 +28,7 @@ describe("documents and $ref", () => {
     expect(resolveRef(docs, docs.root, "#/components/nothing")).toMatchObject({ ok: false });
     expect(resolveRef(docs, docs.root, "https://example.com/x.json")).toEqual({
       ok: false,
-      message: "https://example.com/x.json: a remote reference is not fetched",
+      message: "https://example.com/x.json は読み込みません。ネットワーク上のファイルへの参照です。",
     });
     expect(pointerTokens("/a~1b/c%20d/~0")).toEqual(["a/b", "c d", "~"]);
     expect(refFile("/w/api/openapi.yaml", "../s/x.yaml#/a")).toBe("/w/s/x.yaml");
@@ -36,6 +37,6 @@ describe("documents and $ref", () => {
 
   it("says a file that is not YAML, with its line", async () => {
     const docs = await loadDocuments("/x.yaml", () => Promise.resolve("openapi: 3.0.0\ninfo: [\n"));
-    expect(docs.problems[0]?.message).toMatch(/^line \d+: /u);
+    expect(docs.problems[0]?.message).toMatch(/^\d+ 行目を YAML として読めません/u);
   });
 });

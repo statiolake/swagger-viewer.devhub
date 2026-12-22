@@ -95,7 +95,7 @@ function setup() {
     log: { info: () => undefined, error: () => undefined },
   } as unknown as ExtensionContext;
   activate(ctx);
-  const settle = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+  const settle = (ms = 200) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
     buffers,
     reads,
@@ -124,19 +124,20 @@ function setup() {
       onChange({ file, version: 2, changes: [] });
     },
     frameReady: () => onFrame({ kind: "ready" }),
+    say: (kind: string) => onFrame({ kind }),
     close: () => onClose(),
     settle,
   };
 }
 
 const titleOf = (message: ToFrame) =>
-  message.kind === "spec" ? ((message.spec as { info?: { title?: string } }).info?.title ?? "") : message.text;
+  message.kind === "spec" ? ((message.spec as { info?: { title?: string } }).info?.title ?? "") : message.message;
 
 describe("Swagger: Preview", () => {
   it("says itself in one line, for the command line's completion and --help", () => {
     const t = setup();
     expect([...t.titles.keys()]).toEqual(["preview"]);
-    expect(t.titles.get("preview")).toMatch(/^Preview \S.*\S$/u);
+    expect(t.titles.get("preview")).toMatch(/^\S.*プレビューする$/u);
   });
 
   it("opens the page on the current buffer when it is a document, drawn in the frame", async () => {
@@ -154,10 +155,10 @@ describe("Swagger: Preview", () => {
     t.setActive(join(FIXTURES, "petstore/schemas/owner.yaml"));
     await t.preview();
     expect(t.shown).toEqual([]);
-    expect(t.notices[0]).toMatch(/owner\.yaml is not an OpenAPI or Swagger document/u);
+    expect(t.notices[0]).toMatch(/owner\.yaml は OpenAPI か Swagger の文書ではありません/u);
     t.setActive(undefined);
     await t.preview();
-    expect(t.notices[1]).toMatch(/open an OpenAPI or Swagger document first/u);
+    expect(t.notices[1]).toMatch(/エディタで OpenAPI か Swagger のファイルを開いてください/u);
   });
 
   it("draws the buffer again as it is edited, saved or not, once the edits settle", async () => {
@@ -168,17 +169,17 @@ describe("Swagger: Preview", () => {
     const text = await readFile(SPEC, "utf8");
     await t.edit(SPEC, text.replace("title: Petstore", "title: Pet"));
     await t.edit(SPEC, text.replace("title: Petstore", "title: Pet shop"));
-    await t.settle(SETTLE_MS + 60);
+    await t.settle(SETTLE_MS + 250);
     expect(t.told.length).toBe(before + 1);
     expect(titleOf(t.last())).toBe("Pet shop");
     // A file its refs reach is followed too; a file it does not read is not.
     await t.edit(PET, (await readFile(PET, "utf8")).replace("format: int64", "format: int32"));
-    await t.settle(SETTLE_MS + 60);
+    await t.settle(SETTLE_MS + 250);
     const pet = (t.last() as any).spec.paths["/pets"].post.requestBody.content["application/json"].schema;
     expect(pet.properties.id.format).toBe("int32");
     const count = t.told.length;
     await t.edit(join(FIXTURES, "elsewhere.yaml"), "x: 1");
-    await t.settle(SETTLE_MS + 60);
+    await t.settle(SETTLE_MS + 250);
     expect(t.told.length).toBe(count);
   });
 
@@ -195,6 +196,20 @@ describe("Swagger: Preview", () => {
     expect(t.last()).toMatchObject({ kind: "spec", file: OLD });
   });
 
+  it("keeps what it drew while the document cannot be read, saying so, and waits for another", async () => {
+    const t = setup();
+    t.setActive(SPEC);
+    await t.preview();
+    expect(t.told.map((one) => one.kind)).toEqual(["waiting", "spec"]);
+    await t.edit(SPEC, "name: x\n");
+    await t.settle(SETTLE_MS + 250);
+    expect(t.last()).toMatchObject({ kind: "spec", file: SPEC });
+    expect(titleOf(t.last())).toBe("Petstore");
+    expect(JSON.stringify(t.last())).toContain("最後に読めた内容を表示しています");
+    await t.switchTo(OLD);
+    expect(t.told.slice(-2).map((one) => one.kind)).toEqual(["waiting", "spec"]);
+  });
+
   it("tells a frame that loads again what it showed, and stops following when the page closes", async () => {
     const t = setup();
     t.setActive(SPEC);
@@ -205,7 +220,7 @@ describe("Swagger: Preview", () => {
     expect(t.last()).toMatchObject({ kind: "spec", file: SPEC });
     t.close();
     await t.edit(SPEC, "openapi: 3.0.0\ninfo: { title: Closed, version: '1' }\npaths: {}\n");
-    await t.settle(SETTLE_MS + 60);
+    await t.settle(SETTLE_MS + 250);
     expect(t.told.length).toBe(count + 1);
   });
 
@@ -213,8 +228,12 @@ describe("Swagger: Preview", () => {
     const t = setup();
     t.setActive(join(FIXTURES, "main.rs"));
     await t.openPage();
-    expect(t.last()).toMatchObject({ kind: "message" });
-    expect(titleOf(t.last())).toMatch(/Swagger: Preview/u);
+    expect(t.last()).toMatchObject({ kind: "empty", answer: { post: "preview" } });
+    // Its button previews the file the Editor is on by then.
+    t.setActive(SPEC);
+    t.say("preview");
+    await t.settle();
+    expect(t.last()).toMatchObject({ kind: "spec", file: SPEC });
     const u = setup();
     u.setActive(OLD);
     await u.openPage();

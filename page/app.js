@@ -3,27 +3,53 @@
 // `ToFrame`). DevHub's frame script gives `devhub` ({ post, onMessage }).
 // The frame has no network (its CSP's connect-src is its own origin), so the
 // document comes whole, refs to other files brought in, and Try it out is off.
-"use strict";
+//
+// Around it, the bar, the states and the problems are DevHub's UI parts.
+import "/.devhub/parts.js";
 
-const bar = document.getElementById("bar");
-const fileLabel = document.getElementById("file");
-const problems = document.getElementById("problems");
-const messageLine = document.getElementById("message");
-const root = document.getElementById("swagger");
+const $ = (id) => document.getElementById(id);
+const root = $("swagger");
 let ui;
 
 function showProblems(list) {
-  problems.hidden = list.length === 0;
-  problems.querySelector("summary").textContent =
-    list.length === 1 ? "1 problem" : `${list.length} problems`;
-  const items = problems.querySelector("ul");
-  items.replaceChildren(
+  $("problems-button").hidden = list.length === 0;
+  if (list.length === 0) $("problems").hidePopover();
+  $("problems-count").textContent = `問題 ${list.length} 件`;
+  $("problems").replaceChildren(
     ...list.map((problem) => {
-      const item = document.createElement("li");
-      item.textContent = `${problem.file}: ${problem.message}`;
+      const item = document.createElement("div");
+      item.className = "dh-float-section dh-selectable";
+      const file = document.createElement("p");
+      file.className = "dh-caption";
+      file.textContent = problem.file;
+      const message = document.createElement("p");
+      message.textContent = problem.message;
+      item.append(file, message);
       return item;
     }),
   );
+}
+
+/** What stands in the document's place: a wait, nothing to show, or a failure, with its way on. */
+function showState({ kind, title, message, answer }) {
+  const TAGS = { waiting: "dh-wait", empty: "dh-empty", failure: "dh-failure" };
+  const state = document.createElement(TAGS[kind]);
+  if (kind === "waiting") state.setAttribute("label", message);
+  else {
+    state.setAttribute("heading", title);
+    state.setAttribute("message", message);
+  }
+  if (answer !== undefined) {
+    const answers = document.createElement("div");
+    answers.className = "dh-empty-actions dh-answers";
+    const button = document.createElement("button");
+    button.className = "dh-button";
+    button.textContent = answer.label;
+    button.addEventListener("click", () => devhub.post({ kind: answer.post }));
+    answers.append(button);
+    state.append(answers);
+  }
+  $("state").replaceChildren(state);
 }
 
 function draw(spec) {
@@ -47,19 +73,16 @@ function draw(spec) {
 
 devhub.onMessage((message) => {
   if (message === null || typeof message !== "object") return;
-  bar.hidden = typeof message.file !== "string";
-  fileLabel.textContent = message.file ?? "";
-  if (message.kind === "spec") {
-    messageLine.hidden = true;
-    root.hidden = false;
-    showProblems(message.problems ?? []);
+  $("bar").hidden = typeof message.file !== "string";
+  $("file").textContent = message.file ?? "";
+  const drawn = message.kind === "spec";
+  root.hidden = !drawn;
+  $("state").hidden = drawn;
+  showProblems(message.problems ?? []);
+  if (drawn) {
+    $("state").replaceChildren();
     draw(message.spec);
-  } else if (message.kind === "message") {
-    showProblems([]);
-    messageLine.textContent = message.text;
-    messageLine.hidden = false;
-    root.hidden = true;
-  }
+  } else showState(message);
 });
 
 devhub.post({ kind: "ready" });

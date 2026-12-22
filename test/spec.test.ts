@@ -23,8 +23,8 @@ describe("the document Swagger UI is given", () => {
     expect(pet.properties.owner.properties["a/b~c"]).toEqual({ type: "string" });
     // What cannot be followed says so, and is no ref Swagger UI would fetch.
     expect(pet.properties.parent["x-unresolved-ref"]).toBe("#");
-    expect(pet.properties.parent.description).toMatch(/circular reference across files/u);
-    expect(pet.properties.owner.properties.missing.description).toMatch(/nowhere\.yaml cannot be read/u);
+    expect(pet.properties.parent.description).toMatch(/ファイルをまたいで循環/u);
+    expect(pet.properties.owner.properties.missing.description).toMatch(/nowhere\.yaml: 読み込めませんでした/u);
     expect(JSON.stringify(spec)).not.toMatch(/"\$ref":"\.\//u);
     expect(result.problems.map((problem) => problem.message).join("\n")).toMatch(/nowhere\.yaml/u);
   });
@@ -44,7 +44,7 @@ describe("the document Swagger UI is given", () => {
     const text = "openapi: 3.0.0\ninfo: { title: t, version: '1' }\npaths: {}\ncomponents:\n  schemas:\n    A: { $ref: 'https://example.com/a.json' }\n";
     const result = specOf(await loadDocuments("/w/api.yaml", () => Promise.resolve(text)));
     if (result.kind !== "spec") throw new Error(result.kind);
-    expect((result.spec as any).components.schemas.A.description).toMatch(/remote reference is not fetched/u);
+    expect((result.spec as any).components.schemas.A.description).toMatch(/ネットワーク上のファイルへの参照/u);
   });
 });
 
