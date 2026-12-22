@@ -79,6 +79,11 @@ CI builds and packs it with esbuild, `yaml` and `swagger-ui-dist` alone
 `v*` tag equal to the manifest's version. `.github/workflows/release.yml`
 publishes it as an immutable release, which DevHub requires (decision 19).
 Turn immutable releases on in the repository's settings first.
+The same workflow can be started by hand on the default branch's newest
+commit, once its CI is green (Actions > Release > Run workflow, with
+`version` = `vX.Y.Z`): it makes the tag itself, last, with the commit's
+subject as the release notes. `dry_run`, on by default, builds and checks
+everything and publishes nothing.
 
 ## Install
 
