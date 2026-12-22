@@ -59,16 +59,14 @@ the files its refs name, nothing else.
   (`/.devhub/parts.css`, `parts.js`), in DevHub's theme. Swagger UI
   wears its own light or dark look with it, on DevHub's ground and in its
   faces.
-- **When it starts**: DevHub's extension API 4 (`apiVersion: 4`). The
+- **When it starts**: DevHub's extension API 5 (`apiVersion: 5`). The
   manifest lists no `activation`; DevHub starts the extension the first time
   its command runs or its page opens, and not before.
 
 ## Needs
 
-A DevHub with extension API 4 (DevHub `adef77ea` or later;
-what is on `main` since v0.3.0: `726ba606` or later, for the UI parts). Another API
-refuses this release at install, and a DevHub with API 4 refuses v0.2.0,
-the release for API 3. `settings.toml` takes no `page` line (DevHub refuses
+A DevHub with extension API 5. Another API refuses this release at install
+(v0.3.0 is the release for API 4). `settings.toml` takes no `page` line (DevHub refuses
 one).
 
 ## Building
@@ -96,5 +94,5 @@ everything and publishes nothing.
 
 ```toml
 [extensions."statiolake/swagger-viewer.devhub"]
-version = "v0.3.0"
+version = "v0.4.0"
 ```

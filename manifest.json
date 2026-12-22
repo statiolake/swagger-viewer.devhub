@@ -1,8 +1,8 @@
 {
   "name": "swagger-viewer",
   "title": "Swagger Viewer",
-  "version": "0.3.0",
-  "apiVersion": 4,
+  "version": "0.4.0",
+  "apiVersion": 5,
   "editor": true,
   "command": {
     "ex": "Swagger",

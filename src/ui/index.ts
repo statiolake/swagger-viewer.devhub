@@ -1,7 +1,7 @@
 /**
  * Swagger Viewer's `ui` part: a Worker with no Node. An Editor extension
  * (`"editor": true`, for its `:Swagger`): its page is a pane of its own
- * (DevHub's API 4), opened right of the focused pane, which draws Swagger
+ * (DevHub's API 5), opened right of the focused pane, which draws Swagger
  * UI in the extension's own frame (`page/`), as the Editor's Markdown
  * preview draws beside a Markdown buffer.
  *
