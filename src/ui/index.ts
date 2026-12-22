@@ -170,7 +170,7 @@ const part: PartModule = {
                 kind: "failure",
                 file,
                 title: `${basename(file)} をプレビューできません`,
-                message: docs.problems[0]?.message ?? `OpenAPI か Swagger の文書ではありません。${NOT_A_SPEC}`,
+                message: spec.problems[0]?.message ?? `OpenAPI か Swagger の文書ではありません。${NOT_A_SPEC}`,
                 answer: { label: "再試行", post: "retry" },
               });
       } catch (failure) {

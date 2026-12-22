@@ -53,7 +53,7 @@ export async function loadDocuments(root: string, read: Read): Promise<Documents
     try {
       text = await read(file);
     } catch (failure) {
-      problems.push({ file, message: "読み込めませんでした。ファイルがあるか確かめてください。", why: messageOf(failure) });
+      problems.push({ file, message: "読み込めませんでした。ファイルがワークスペースのフォルダーの中にあるか確かめてください。", why: messageOf(failure) });
       continue;
     }
     const lines = new LineCounter();
@@ -104,7 +104,8 @@ function isRemote(path: string): boolean {
 
 export type Resolved =
   | { readonly ok: true; readonly file: string; readonly pointer: string; readonly value: unknown }
-  | { readonly ok: false; readonly message: string };
+  /** `unread`: the file it names could not be read, which `Documents.problems` says. */
+  | { readonly ok: false; readonly message: string; readonly unread?: true };
 
 /** Where `ref`, written in `from`, leads. */
 export function resolveRef(docs: Documents, from: string, ref: string): Resolved {
@@ -116,7 +117,7 @@ export function resolveRef(docs: Documents, from: string, ref: string): Resolved
   const parsed = docs.files.get(file);
   if (parsed === undefined) {
     const said = docs.problems.find((problem) => problem.file === file);
-    return { ok: false, message: `${ref} の参照先 ${file}: ${said?.message ?? "読み込めませんでした。"}` };
+    return { ok: false, message: `${ref} の参照先 ${file}: ${said?.message ?? "読み込めませんでした。"}`, unread: true };
   }
   let value = parsed.value;
   for (const token of pointerTokens(pointer)) {

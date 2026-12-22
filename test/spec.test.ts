@@ -26,7 +26,9 @@ describe("the document Swagger UI is given", () => {
     expect(pet.properties.parent.description).toMatch(/ファイルをまたいで循環/u);
     expect(pet.properties.owner.properties.missing.description).toMatch(/nowhere\.yaml: 読み込めませんでした/u);
     expect(JSON.stringify(spec)).not.toMatch(/"\$ref":"\.\//u);
-    expect(result.problems.map((problem) => problem.message).join("\n")).toMatch(/nowhere\.yaml/u);
+    // A file that could not be read is named once.
+    const named = result.problems.filter((problem) => `${problem.file} ${problem.message}`.includes("nowhere.yaml"));
+    expect(named.map((problem) => problem.file)).toEqual([join(FIXTURES, "petstore/schemas/nowhere.yaml")]);
   });
 
   it("takes Swagger 2.0 in JSON", async () => {
@@ -38,6 +40,14 @@ describe("the document Swagger UI is given", () => {
   it("is nothing for a file that is not a document", async () => {
     const docs = await loadDocuments("/w/config.yaml", () => Promise.resolve("name: x\n"));
     expect(specOf(docs).kind).toBe("not-spec");
+  });
+
+  it("is nothing, with the reason, for a version Swagger UI does not know", async () => {
+    for (const text of ["openapi: [\n", "openapi: 4.0.0\n", "swagger: 2.0\n"]) {
+      const spec = specOf(await loadDocuments("/w/api.yaml", () => Promise.resolve(text)));
+      expect(spec.kind).toBe("not-spec");
+      expect(spec.problems.at(-1)?.message).toMatch(/バージョンを読み取れません/u);
+    }
   });
 
   it("says a remote ref, never fetching it", async () => {

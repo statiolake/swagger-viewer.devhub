@@ -56,9 +56,9 @@ the files its refs name, nothing else.
   own area (DevHub's decisions 26 and 27). The bar with the file and its
   problems, and what stands in the document's place (a wait, nothing to
   preview, a failure, each with its way on), are DevHub's UI parts
-  (`/.devhub/parts.css`, `parts.js`), in DevHub's theme. Swagger UI has one
-  look, dark ink for a light ground, so the document is on a white sheet in a
-  dark DevHub too.
+  (`/.devhub/parts.css`, `parts.js`), in DevHub's theme. Swagger UI
+  wears its own light or dark look with it, on DevHub's ground and in its
+  faces.
 - **When it starts**: DevHub's extension API 4 (`apiVersion: 4`). The
   manifest lists no `activation`; DevHub starts the extension the first time
   its command runs or its page opens, and not before.

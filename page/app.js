@@ -74,7 +74,8 @@ function draw(spec) {
 devhub.onMessage((message) => {
   if (message === null || typeof message !== "object") return;
   $("bar").hidden = typeof message.file !== "string";
-  $("file").textContent = message.file ?? "";
+  $("file").textContent = message.file?.slice(message.file.lastIndexOf("/") + 1) ?? "";
+  $("file").title = message.file ?? "";
   const drawn = message.kind === "spec";
   root.hidden = !drawn;
   $("state").hidden = drawn;
@@ -84,5 +85,15 @@ devhub.onMessage((message) => {
     draw(message.spec);
   } else showState(message);
 });
+
+// Swagger UI's own dark look is a class on the root: worn while the frame's
+// scheme, which is DevHub's theme's, is the dark one. `data-recoloring` is on
+// the root while DevHub gives it another theme.
+const wearScheme = () => {
+  const style = document.documentElement;
+  style.classList.toggle("dark-mode", getComputedStyle(style).colorScheme.includes("dark"));
+};
+wearScheme();
+new MutationObserver(wearScheme).observe(document.documentElement, { attributeFilter: ["data-recoloring"] });
 
 devhub.post({ kind: "ready" });

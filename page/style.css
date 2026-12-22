@@ -9,7 +9,9 @@ body {
 }
 #file {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #state {
   display: flex;
@@ -23,17 +25,58 @@ body {
   margin: 0;
   overflow-wrap: anywhere;
 }
-/* Swagger UI has one look, dark ink for a light ground, so it is drawn on a
-   white sheet in a dark DevHub too. */
 #swagger {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: #fff;
-  color-scheme: light;
+}
+/* Swagger UI's own light or dark look (app.js), on DevHub's ground and in
+   its faces. */
+html.dark-mode,
+html.dark-mode .swagger-ui {
+  background: none;
+}
+#swagger .swagger-ui * {
+  font-family: var(--dh-font-ui);
+}
+#swagger
+  .swagger-ui
+  :is(
+    pre,
+    pre *,
+    code,
+    code *,
+    textarea,
+    .opblock-summary-path,
+    .opblock-summary-path *,
+    .opblock-summary-path__deprecated,
+    .opblock-summary-path__deprecated *,
+    .opblock-summary-operation-id,
+    .parameter__type,
+    .parameter__in,
+    .parameter__extension,
+    .model,
+    .model *,
+    .base-url
+  ) {
+  font-family: var(--dh-font-mono);
 }
 /* Nothing to try: the frame has no network (Try it out is off), and the
    server picker would only list URLs it cannot reach. */
 .swagger-ui .scheme-container {
   display: none;
+}
+/* A table wider than a narrow pane scrolls in its own place. */
+.swagger-ui :is(.table-container, .responses-inner) {
+  overflow-x: auto;
+}
+#swagger .swagger-ui :focus:not(:focus-visible) {
+  outline: none;
+}
+#swagger .swagger-ui :focus-visible {
+  outline: 2px solid var(--dh-focus-ring);
+  outline-offset: -2px;
+}
+.swagger-ui .parameters-col_name {
+  padding-right: var(--dh-space-2);
 }
